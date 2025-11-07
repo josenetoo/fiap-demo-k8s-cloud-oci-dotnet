@@ -567,11 +567,6 @@ aws ec2 describe-instances \
 - [Amazon ECR User Guide](https://docs.aws.amazon.com/ecr/latest/userguide/)
 - [AWS Console Guide](https://docs.aws.amazon.com/awsconsolehelpdocs/)
 
-### Vídeos Tutoriais
-
-- [Getting Started with Amazon EKS](https://www.youtube.com/watch?v=p6xDCz00TxU)
-- [AWS Console Navigation](https://www.youtube.com/watch?v=Ia-UEYYR44s)
-
 ---
 
 **💡 Lembre-se:** O Console é ótimo para aprender e visualizar, mas CLI é melhor para automação e reprodutibilidade!
