@@ -1,0 +1,25 @@
+# Service com LoadBalancer (alternativa ao Ingress)
+# Use este arquivo se preferir expor diretamente via LoadBalancer
+apiVersion: v1
+kind: Service
+metadata:
+  name: fiapstore-api-lb
+  namespace: fiap-store
+  labels:
+    app: fiapstore-api
+  annotations:
+    # Anotações para OCI Load Balancer
+    oci.oraclecloud.com/load-balancer-type: "lb"
+    service.beta.kubernetes.io/oci-load-balancer-shape: "flexible"
+    service.beta.kubernetes.io/oci-load-balancer-shape-flex-min: "10"
+    service.beta.kubernetes.io/oci-load-balancer-shape-flex-max: "100"
+spec:
+  type: LoadBalancer
+  selector:
+    app: fiapstore-api
+  ports:
+  - name: http
+    protocol: TCP
+    port: 80
+    targetPort: 8080
+  sessionAffinity: None

@@ -1,10 +1,10 @@
-# 🎓 FIAP POS Tech - Deploy de Aplicação .NET no Kubernetes (AWS EKS)
+# 🎓 FIAP POS Tech - Deploy de Aplicação .NET no Kubernetes (Oracle OKE)
 
-## 📚 Arquitetura de Sistemas .NET - Aula Prática
+## 📚 DevOps e Arquitetura Cloud - Aula Prática
 
 **Professor:** José Neto  
 **Instituição:** FIAP - POS Tech  
-**Curso:** Arquitetura de Sistemas .NET  
+**Curso:** DevOps e Arquitetura Cloud  
 
 ---
 
@@ -12,823 +12,487 @@
 
 Ao final desta aula prática, você será capaz de:
 
-- ✅ Criar e containerizar uma aplicação .NET 8
-- ✅ Fazer push de imagens Docker para Amazon ECR
-- ✅ Provisionar um cluster Kubernetes na AWS (EKS)
-- ✅ Fazer deploy de aplicações .NET no Kubernetes
-- ✅ Configurar serviços, ConfigMaps e Auto Scaling
-- ✅ Monitorar e validar aplicações em produção
+- ✅ Criar e containerizar uma aplicação .NET 9
+- ✅ Fazer push de imagens Docker para Oracle OCIR
+- ✅ Provisionar um cluster Kubernetes na Oracle Cloud (OKE)
+- ✅ Fazer deploy de aplicações no Kubernetes
+- ✅ Configurar Traefik Ingress Controller
+- ✅ Configurar Auto Scaling (HPA)
 
 ---
 
 ## 📋 Pré-requisitos
 
-### ✅ Checklist Antes de Começar
+### ✅ Checklist
 
-- [ ] Acesso ao **AWS Learner Lab** da FIAP
-- [ ] **AWS CLI** instalado e configurado com profile `fiapaws`
+- [ ] Conta **Oracle Cloud** (Free Tier ou paga)
+- [ ] **OCI CLI** instalado e configurado
 - [ ] **kubectl** instalado
 - [ ] **Docker** instalado e rodando
-- [ ] **.NET 8 SDK** instalado
-- [ ] **Git** instalado
+- [ ] **Helm** instalado
+- [ ] **Auth Token** gerado no OCI
 
-### 🔧 Verificação Rápida
+### 🔧 Instalação por Sistema Operacional
 
-Execute os comandos abaixo para verificar se tudo está instalado:
+#### Linux (Ubuntu/Debian)
 
 ```bash
-# Verificar AWS CLI
-aws --version
+# Docker
+sudo apt update
+sudo apt install -y docker.io
+sudo usermod -aG docker $USER
 
-# Verificar kubectl
+# kubectl
+sudo snap install kubectl --classic
+
+# OCI CLI
+bash -c "$(curl -L https://raw.githubusercontent.com/oracle/oci-cli/master/scripts/install/install.sh)"
+
+# Helm
+curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+```
+
+#### macOS
+
+```bash
+# Docker Desktop - baixar de https://docker.com
+
+# kubectl
+brew install kubectl
+
+# OCI CLI
+brew install oci-cli
+
+# Helm
+brew install helm
+```
+
+#### Windows (PowerShell como Admin)
+
+```powershell
+# Docker Desktop - baixar de https://docker.com
+
+# Chocolatey (se não tiver)
+Set-ExecutionPolicy Bypass -Scope Process -Force
+[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+
+# kubectl
+choco install kubernetes-cli
+
+# OCI CLI
+choco install oci-cli
+
+# Helm
+choco install kubernetes-helm
+```
+
+### 🔧 Verificação
+
+```bash
+# Todos os sistemas
+oci --version
 kubectl version --client
-
-# Verificar Docker
 docker --version
-
-# Verificar .NET SDK
-dotnet --version
-
-# Verificar Git
-git --version
+helm version
 ```
 
 ---
 
-## 🏗️ Arquitetura da Solução
+## 🚀 PARTE 1: Preparação do Ambiente Oracle Cloud
 
-```mermaid
-graph TB
-    subgraph AWS["☁️ AWS Cloud"]
-        subgraph ECR["📦 Amazon ECR"]
-            IMG["🐳 fiapstore-api:latest"]
-        end
-        
-        subgraph EKS["☸️ Amazon EKS"]
-            subgraph NS["📦 Namespace: fiap-store"]
-                CM["⚙️ ConfigMap"]
-                
-                subgraph Deploy["🚀 Deployment"]
-                    POD1["Pod 1"]
-                    POD2["Pod 2"]
-                    POD3["Pod 3"]
-                end
-                
-                SVC["🔀 Service<br/>LoadBalancer"]
-                HPA["📊 HPA<br/>2-10 pods"]
-            end
-            
-            LB["⚖️ Load Balancer"]
-        end
-    end
-    
-    USER["👤 Usuário"] -->|HTTP| LB
-    LB --> SVC
-    SVC --> POD1
-    SVC --> POD2
-    SVC --> POD3
-    CM -.-> POD1
-    CM -.-> POD2
-    CM -.-> POD3
-    HPA -.->|Scale| Deploy
-    IMG -.->|Pull| POD1
-    IMG -.->|Pull| POD2
-    IMG -.->|Pull| POD3
-    
-    style AWS fill:#FF9900,stroke:#232F3E,stroke-width:2px
-    style EKS fill:#326CE5,stroke:#fff,stroke-width:2px
-    style Deploy fill:#4CAF50,stroke:#fff,stroke-width:2px
-    style POD1 fill:#2196F3,stroke:#fff
-    style POD2 fill:#2196F3,stroke:#fff
-    style POD3 fill:#2196F3,stroke:#fff
-```
-
----
-
-## 🚀 PARTE 1: Preparação do Ambiente AWS (10 min)
-
-### 1.1 Acessar o AWS Learner Lab
-
-1. Acesse: https://awsacademy.instructure.com
-2. Entre no curso da FIAP
-3. Clique em **"Learner Lab"**
-4. Clique em **"Start Lab"** (aguarde o indicador ficar verde ●)
-5. Clique em **"AWS"** para abrir o console
-
-### 1.2 Configurar AWS CLI com Profile FIAP
+### 1.1 Configurar OCI CLI
 
 ```bash
-# Obter credenciais temporárias
-# No Learner Lab, clique em "AWS Details" > "Show" > "Download PEM"
+oci setup config
+# Siga as instruções interativas
 
-# Configurar profile fiapaws
-aws configure --profile fiapaws
-# AWS Access Key ID: [Cole a chave do Learner Lab]
-# AWS Secret Access Key: [Cole a secret do Learner Lab]
-# Default region name: us-east-1
-# Default output format: json
-
-# Adicionar session token (obrigatório para Learner Lab)
-aws configure set aws_session_token <SEU_SESSION_TOKEN> --profile fiapaws
-
-# Testar configuração
-aws sts get-caller-identity --profile fiapaws
+# Testar
+oci iam region list --output table
 ```
+
+### 1.2 Gerar Auth Token
+
+1. Console OCI > **Profile** > **User Settings**
+2. **Auth Tokens** > **Generate Token**
+3. **⚠️ COPIE O TOKEN IMEDIATAMENTE**
 
 ### 1.3 Definir Variáveis de Ambiente
 
-```bash
-# Definir variáveis para facilitar os comandos
-export AWS_PROFILE=fiapaws
-export AWS_REGION=us-east-1
-export CLUSTER_NAME=fiap-eks-cluster
-export ECR_REPO_NAME=fiapstore-api
+#### Linux/macOS
 
-# Verificar
-echo "Profile: $AWS_PROFILE"
-echo "Region: $AWS_REGION"
-echo "Cluster: $CLUSTER_NAME"
+```bash
+export TENANCY_NAMESPACE=$(oci os ns get --query 'data' --raw-output)
+export OCI_REGION=sa-saopaulo-1
+export COMPARTMENT_ID=<SEU_COMPARTMENT_OCID>
+export CLUSTER_NAME=fiap-oke-cluster
+export OCIR_REPO_NAME=fiapstore-api
+export OCIR_URI="${OCI_REGION}.ocir.io/${TENANCY_NAMESPACE}/${OCIR_REPO_NAME}"
+export EMAIL=<SEU_EMAIL>
+export AUTH_TOKEN=<SEU_AUTH_TOKEN>
+
+echo "OCIR URI: $OCIR_URI"
+```
+
+#### Windows (PowerShell)
+
+```powershell
+$env:TENANCY_NAMESPACE = (oci os ns get --query 'data' --raw-output)
+$env:OCI_REGION = "sa-saopaulo-1"
+$env:COMPARTMENT_ID = "<SEU_COMPARTMENT_OCID>"
+$env:CLUSTER_NAME = "fiap-oke-cluster"
+$env:OCIR_REPO_NAME = "fiapstore-api"
+$env:OCIR_URI = "$env:OCI_REGION.ocir.io/$env:TENANCY_NAMESPACE/$env:OCIR_REPO_NAME"
+$env:EMAIL = "<SEU_EMAIL>"
+$env:AUTH_TOKEN = "<SEU_AUTH_TOKEN>"
+
+Write-Host "OCIR URI: $env:OCIR_URI"
 ```
 
 ---
 
-## 🐳 PARTE 2: Build e Push da Imagem Docker (10 min)
+## 🐳 PARTE 2: Build e Push da Imagem Docker
 
 ### 2.1 Clonar o Repositório
 
 ```bash
-# Clonar o projeto (ou usar o projeto fornecido)
-cd ~
 git clone <URL_DO_REPOSITORIO>
-cd demo-k8s-cloud-aws-net-fiap
+cd demo-k8s-cloud-oci-net-fiap
 ```
 
-### 2.2 Testar a Aplicação Localmente
+### 2.2 Build Docker
+
+#### Linux/macOS
 
 ```bash
-# Restaurar dependências
-cd src/FiapStore.Api
-dotnet restore
-
-# Executar aplicação
-dotnet run
-
-# Em outro terminal, testar
-curl http://localhost:5000/health
-curl http://localhost:5000/api/produtos
-
-# Parar a aplicação (Ctrl+C)
-```
-
-### 2.3 Build e Teste Docker Local
-
-```bash
-# Voltar para raiz do projeto
-cd ~/demo-k8s-cloud-aws-net-fiap
-
-# Build da imagem Docker para arquitetura AMD64 (compatível com EKS)
-# ⚠️ IMPORTANTE: Usar --platform linux/amd64 para compatibilidade com nodes EKS
+# Build para AMD64 (compatível com OKE)
 docker buildx build --platform linux/amd64 -t fiapstore-api:latest . --load
 
-# Verificar imagem criada e arquitetura
-docker images | grep fiapstore-api
-docker inspect fiapstore-api:latest | grep Architecture
-
-# Executar container localmente
+# Testar localmente
 docker run -d -p 8080:8080 --name fiapstore-test fiapstore-api:latest
-
-# Aguardar alguns segundos para a aplicação iniciar
 sleep 5
-
-# Testar aplicação no container
 curl http://localhost:8080/health
-curl http://localhost:8080/info | jq
 curl http://localhost:8080/api/produtos | jq
 
-# Acessar Swagger no navegador
-echo "📚 Swagger disponível em: http://localhost:8080/swagger"
-
-# Ver logs do container
-docker logs fiapstore-test
-
-# Parar e remover container de teste
-docker stop fiapstore-test
-docker rm fiapstore-test
+# Limpar
+docker stop fiapstore-test && docker rm fiapstore-test
 ```
 
-**💡 Dicas Importantes:**
-- ✅ Se tudo funcionou localmente, está pronto para o ECR!
-- ⚠️ **Mac Apple Silicon (M1/M2/M3)**: Use `--platform linux/amd64` para compatibilidade com EKS
-- ⚠️ **Linux/Windows**: O build padrão já é AMD64, mas não faz mal usar `--platform`
+#### Windows (PowerShell)
+
+```powershell
+# Build para AMD64
+docker buildx build --platform linux/amd64 -t fiapstore-api:latest . --load
+
+# Testar localmente
+docker run -d -p 8080:8080 --name fiapstore-test fiapstore-api:latest
+Start-Sleep -Seconds 5
+Invoke-RestMethod -Uri http://localhost:8080/health
+Invoke-RestMethod -Uri http://localhost:8080/api/produtos
+
+# Limpar
+docker stop fiapstore-test; docker rm fiapstore-test
+```
+
+### 2.3 Push para OCIR
+
+#### Linux/macOS
+
+```bash
+# Login no OCIR
+docker login ${OCI_REGION}.ocir.io \
+    -u "${TENANCY_NAMESPACE}/oracleidentitycloudservice/${EMAIL}" \
+    -p "${AUTH_TOKEN}"
+
+# Tag e push
+docker tag fiapstore-api:latest ${OCIR_URI}:latest
+docker push ${OCIR_URI}:latest
+```
+
+#### Windows (PowerShell)
+
+```powershell
+# Login no OCIR
+docker login "$env:OCI_REGION.ocir.io" `
+    -u "$env:TENANCY_NAMESPACE/oracleidentitycloudservice/$env:EMAIL" `
+    -p "$env:AUTH_TOKEN"
+
+# Tag e push
+docker tag fiapstore-api:latest "$env:OCIR_URI`:latest"
+docker push "$env:OCIR_URI`:latest"
+```
 
 ---
 
-### 2.4 Criar Repositório no Amazon ECR
+## ☸️ PARTE 3: Criação do Cluster OKE
 
-#### 🖥️ Opção A: Via AWS CLI (Recomendado)
+### 3.1 Criar Cluster (Console OCI)
 
-```bash
-# Criar repositório ECR
-aws ecr create-repository \
-    --repository-name $ECR_REPO_NAME \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Obter URI do repositório
-export ECR_URI=$(aws ecr describe-repositories \
-    --repository-names $ECR_REPO_NAME \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE \
-    --query 'repositories[0].repositoryUri' \
-    --output text)
-
-echo "ECR URI: $ECR_URI"
-```
-
-#### 🌐 Opção B: Via Console AWS
-
-1. Acesse o **Console AWS**
-2. Busque por **"ECR"** (Elastic Container Registry)
-3. Clique em **"Get Started"** ou **"Create repository"**
-4. Configure:
-   - **Visibility settings**: Private
-   - **Repository name**: `fiapstore-api`
-   - **Tag immutability**: Disabled
-   - **Scan on push**: Disabled (opcional)
-   - **Encryption**: AES-256 (padrão)
-5. Clique em **"Create repository"**
-6. Copie o **URI** do repositório (formato: `ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/fiapstore-api`)
-7. No terminal, defina a variável:
-   ```bash
-   export ECR_URI=<COLE_O_URI_AQUI>
-   ```
-
----
-
-### 2.5 Push da Imagem para ECR
-
-```bash
-# Obter o Account ID da AWS
-export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --profile $AWS_PROFILE)
-echo "AWS Account ID: $AWS_ACCOUNT_ID"
-
-# Definir URI completo do ECR (hardcoded)
-export ECR_URI="${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/fiapstore-api"
-echo "ECR URI: $ECR_URI"
-
-# Login no ECR
-aws ecr get-login-password --region us-east-1 --profile $AWS_PROFILE | \
-    docker login --username AWS --password-stdin ${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com
-
-# Tag da imagem (já buildada no passo anterior)
-docker tag fiapstore-api:latest ${ECR_URI}:latest
-
-# Verificar tags antes do push
-docker images | grep fiapstore-api
-
-# Push para ECR
-docker push ${ECR_URI}:latest
-
-# Verificar imagem no ECR
-aws ecr describe-images \
-    --repository-name fiapstore-api \
-    --region us-east-1 \
-    --profile $AWS_PROFILE
-```
-
-**✅ Pronto!** Sua imagem está no ECR e pronta para ser usada no Kubernetes!
-
----
-
-## ☸️ PARTE 3: Criação do Cluster EKS (15 min)
-
-### 3.1 Criar Cluster EKS
-
-#### 🖥️ Opção A: Via AWS CLI (Recomendado)
-
-```bash
-# Criar cluster EKS (isso leva ~10-15 minutos)
-aws eks create-cluster \
-    --name $CLUSTER_NAME \
-    --role-arn arn:aws:iam::$(aws sts get-caller-identity --query Account --output text --profile $AWS_PROFILE):role/LabRole \
-    --resources-vpc-config subnetIds=$(aws ec2 describe-subnets --filters "Name=default-for-az,Values=true" --query 'Subnets[0:2].SubnetId' --output text --profile $AWS_PROFILE | tr '\t' ','),securityGroupIds=$(aws ec2 describe-security-groups --filters "Name=group-name,Values=default" --query 'SecurityGroups[0].GroupId' --output text --profile $AWS_PROFILE) \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Aguardar criação do cluster
-echo "⏳ Aguardando criação do cluster (isso pode levar 10-15 minutos)..."
-aws eks wait cluster-active \
-    --name $CLUSTER_NAME \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-echo "✅ Cluster criado com sucesso!"
-```
-
-#### 🌐 Opção B: Via Console AWS
-
-1. Acesse o **Console AWS**
-2. Busque por **"EKS"** (Elastic Kubernetes Service)
-3. Clique em **"Add cluster"** > **"Create"**
-4. **Step 1 - Configure cluster:**
-   - **Name**: `fiap-eks-cluster`
-   - **Kubernetes version**: 1.28 (ou mais recente)
-   - **Cluster service role**: `LabRole`
-   - Clique em **"Next"**
-5. **Step 2 - Specify networking:**
-   - **VPC**: Selecione a VPC padrão
-   - **Subnets**: Selecione pelo menos 2 subnets em AZs diferentes
-   - **Security groups**: Selecione o security group padrão
-   - **Cluster endpoint access**: Public
-   - Clique em **"Next"**
-6. **Step 3 - Configure logging:** (Opcional)
-   - Deixe desabilitado para economizar custos
-   - Clique em **"Next"**
-7. **Step 4 - Select add-ons:**
-   - Mantenha os add-ons padrão
-   - Clique em **"Next"**
-8. **Step 5 - Review and create:**
-   - Revise as configurações
-   - Clique em **"Create"**
-9. **Aguarde ~10-15 minutos** até o status ficar **"Active"**
-
-**⚠️ Importante:** Enquanto aguarda, continue com a configuração do kubectl (próximo passo).
+1. Menu **☰** > **Developer Services** > **Kubernetes Clusters (OKE)**
+2. **Create Cluster** > **Quick Create**
+3. Configure:
+   - **Name**: `fiap-oke-cluster`
+   - **Kubernetes version**: 1.28.x
+   - **Shape**: VM.Standard.E4.Flex (2 OCPU, 16GB)
+   - **Nodes**: 2
+4. **Create Cluster**
+5. **⏳ Aguarde ~15 minutos**
 
 ### 3.2 Configurar kubectl
 
+#### Linux/macOS
+
 ```bash
-# Atualizar kubeconfig
-aws eks update-kubeconfig \
+# Obter OCID do cluster
+export CLUSTER_OCID=$(oci ce cluster list \
+    --compartment-id $COMPARTMENT_ID \
     --name $CLUSTER_NAME \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
+    --query "data[0].id" --raw-output)
 
-# Verificar conexão
-kubectl cluster-info
-kubectl get nodes
+# Criar kubeconfig
+oci ce cluster create-kubeconfig \
+    --cluster-id $CLUSTER_OCID \
+    --file $HOME/.kube/config \
+    --region $OCI_REGION \
+    --token-version 2.0.0 \
+    --kube-endpoint PUBLIC_ENDPOINT
 
-# Se não houver nodes, criar node group (próximo passo)
-```
-
-### 3.3 Criar Node Group
-
-#### 🖥️ Opção A: Via AWS CLI (Recomendado)
-
-```bash
-# Criar node group
-aws eks create-nodegroup \
-    --cluster-name $CLUSTER_NAME \
-    --nodegroup-name fiap-nodegroup \
-    --node-role arn:aws:iam::$(aws sts get-caller-identity --query Account --output text --profile $AWS_PROFILE):role/LabRole \
-    --subnets $(aws ec2 describe-subnets --filters "Name=default-for-az,Values=true" --query 'Subnets[0:2].SubnetId' --output text --profile $AWS_PROFILE | tr '\t' ' ') \
-    --instance-types t3.medium \
-    --scaling-config minSize=2,maxSize=4,desiredSize=2 \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Aguardar node group ficar ativo
-echo "⏳ Aguardando node group (isso pode levar 3-5 minutos)..."
-aws eks wait nodegroup-active \
-    --cluster-name $CLUSTER_NAME \
-    --nodegroup-name fiap-nodegroup \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-echo "✅ Node group criado com sucesso!"
-
-# Verificar nodes
+# Verificar
 kubectl get nodes
 ```
 
-#### 🌐 Opção B: Via Console AWS
+#### Windows (PowerShell)
 
-1. No **Console EKS**, clique no cluster **fiap-eks-cluster**
-2. Vá para a aba **"Compute"**
-3. Clique em **"Add node group"**
-4. **Step 1 - Configure node group:**
-   - **Name**: `fiap-nodegroup`
-   - **Node IAM role**: `LabRole`
-   - Clique em **"Next"**
-5. **Step 2 - Set compute and scaling configuration:**
-   - **AMI type**: Amazon Linux 2 (AL2_x86_64)
-   - **Capacity type**: On-Demand
-   - **Instance types**: t3.medium
-   - **Disk size**: 20 GiB
-   - **Scaling configuration**:
-     - **Minimum size**: 2
-     - **Maximum size**: 4
-     - **Desired size**: 2
-   - Clique em **"Next"**
-6. **Step 3 - Specify networking:**
-   - **Subnets**: Selecione as mesmas subnets do cluster
-   - **Configure remote access**: Não é necessário
-   - Clique em **"Next"**
-7. **Step 4 - Review and create:**
-   - Revise as configurações
-   - Clique em **"Create"**
-8. **Aguarde ~3-5 minutos** até o status ficar **"Active"**
-9. Verifique os nodes:
-   ```bash
-   kubectl get nodes
-   ```
+```powershell
+# Obter OCID do cluster
+$env:CLUSTER_OCID = (oci ce cluster list `
+    --compartment-id $env:COMPARTMENT_ID `
+    --name $env:CLUSTER_NAME `
+    --query "data[0].id" --raw-output)
+
+# Criar kubeconfig
+oci ce cluster create-kubeconfig `
+    --cluster-id $env:CLUSTER_OCID `
+    --file $HOME/.kube/config `
+    --region $env:OCI_REGION `
+    --token-version 2.0.0 `
+    --kube-endpoint PUBLIC_ENDPOINT
+
+# Verificar
+kubectl get nodes
+```
 
 ---
 
-## 📦 PARTE 4: Deploy da Aplicação no Kubernetes (15 min)
+## 📦 PARTE 4: Deploy da Aplicação
 
-### 4.1 Atualizar Manifesto com URI do ECR
+### 4.1 Instalar Traefik Ingress Controller
 
 ```bash
-# Atualizar deployment.yaml com a URI do ECR
-sed -i.bak "s|<SEU_ECR_URI>|$ECR_URI|g" k8s/deployment.yaml
+# Adicionar repo Helm
+helm repo add traefik https://traefik.github.io/charts
+helm repo update
 
-# Verificar alteração
-grep "image:" k8s/deployment.yaml
+# Instalar Traefik
+helm install traefik traefik/traefik \
+    --namespace traefik \
+    --create-namespace \
+    --set service.type=LoadBalancer
+
+# Aguardar IP (Ctrl+C quando aparecer o EXTERNAL-IP)
+kubectl get svc -n traefik --watch
 ```
 
-### 4.2 Aplicar Manifestos Kubernetes
+### 4.2 Criar Secret para OCIR
+
+#### Linux/macOS
 
 ```bash
-# Criar namespace
 kubectl apply -f k8s/namespace.yaml
 
-# Verificar namespace
-kubectl get namespaces
-
-# Criar ConfigMap
-kubectl apply -f k8s/configmap.yaml
-
-# Verificar ConfigMap
-kubectl get configmap -n fiap-store
-kubectl describe configmap fiapstore-config -n fiap-store
-
-# Criar Deployment
-kubectl apply -f k8s/deployment.yaml
-
-# Verificar Deployment
-kubectl get deployments -n fiap-store
-kubectl get pods -n fiap-store
-
-# Aguardar pods ficarem prontos
-kubectl wait --for=condition=ready pod -l app=fiapstore-api -n fiap-store --timeout=300s
-
-# Ver logs de um pod
-kubectl logs -f $(kubectl get pods -n fiap-store -l app=fiapstore-api -o jsonpath='{.items[0].metadata.name}') -n fiap-store
+kubectl create secret docker-registry ocir-secret \
+    --docker-server=${OCI_REGION}.ocir.io \
+    --docker-username="${TENANCY_NAMESPACE}/oracleidentitycloudservice/${EMAIL}" \
+    --docker-password="${AUTH_TOKEN}" \
+    --docker-email="${EMAIL}" \
+    -n fiap-store
 ```
 
-### 4.3 Criar Service (LoadBalancer)
+#### Windows (PowerShell)
+
+```powershell
+kubectl apply -f k8s/namespace.yaml
+
+kubectl create secret docker-registry ocir-secret `
+    --docker-server="$env:OCI_REGION.ocir.io" `
+    --docker-username="$env:TENANCY_NAMESPACE/oracleidentitycloudservice/$env:EMAIL" `
+    --docker-password="$env:AUTH_TOKEN" `
+    --docker-email="$env:EMAIL" `
+    -n fiap-store
+```
+
+### 4.3 Atualizar e Aplicar Manifestos
+
+#### Linux/macOS
 
 ```bash
-# Criar Service
+# Atualizar deployment com URI do OCIR
+sed -i.bak "s|<SEU_OCIR_URI>|$OCIR_URI|g" k8s/deployment.yaml
+
+# Aplicar manifestos
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/deployment.yaml
 kubectl apply -f k8s/service.yaml
+kubectl apply -f k8s/hpa.yaml
+kubectl apply -f k8s/ingress.yaml
 
-# Verificar Service
-kubectl get services -n fiap-store
+# Verificar
+kubectl get all -n fiap-store
+```
 
-# Aguardar LoadBalancer obter External IP (pode levar 2-3 minutos)
-echo "⏳ Aguardando External IP do LoadBalancer..."
-kubectl get service fiapstore-api-service -n fiap-store --watch
+#### Windows (PowerShell)
 
-# Quando aparecer o EXTERNAL-IP, pressione Ctrl+C
+```powershell
+# Atualizar deployment com URI do OCIR
+(Get-Content k8s/deployment.yaml) -replace '<SEU_OCIR_URI>', $env:OCIR_URI | Set-Content k8s/deployment.yaml
 
-# Obter URL do LoadBalancer
-export LB_URL=$(kubectl get service fiapstore-api-service -n fiap-store -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
-echo "🌐 URL da Aplicação: http://$LB_URL"
+# Aplicar manifestos
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+kubectl apply -f k8s/hpa.yaml
+kubectl apply -f k8s/ingress.yaml
+
+# Verificar
+kubectl get all -n fiap-store
 ```
 
 ### 4.4 Testar a Aplicação
 
+#### Linux/macOS
+
 ```bash
-# Testar Health Check
-curl http://$LB_URL/health
+# Obter IP do Traefik
+export TRAEFIK_IP=$(kubectl get svc traefik -n traefik -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+echo "🌐 Aplicação disponível em: http://$TRAEFIK_IP"
 
-# Testar endpoint de informações
-curl http://$LB_URL/info | jq
+# Testar endpoints
+curl http://$TRAEFIK_IP/health
+curl http://$TRAEFIK_IP/info | jq
+curl http://$TRAEFIK_IP/api/produtos | jq
 
-# Listar produtos
-curl http://$LB_URL/api/produtos | jq
+# Swagger
+echo "📚 Swagger: http://$TRAEFIK_IP/swagger"
+```
 
-# Buscar produto específico
-curl http://$LB_URL/api/produtos/1 | jq
+#### Windows (PowerShell)
 
-# Criar novo produto
-curl -X POST http://$LB_URL/api/produtos \
-    -H "Content-Type: application/json" \
-    -d '{
-        "nome": "Headset Gamer",
-        "descricao": "Headset com som surround 7.1",
-        "preco": 299.90,
-        "estoque": 20
-    }' | jq
+```powershell
+# Obter IP do Traefik
+$TRAEFIK_IP = kubectl get svc traefik -n traefik -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+Write-Host "Aplicação disponível em: http://$TRAEFIK_IP"
 
-# Acessar Swagger UI
-echo "📚 Swagger UI: http://$LB_URL/swagger"
+# Testar endpoints
+Invoke-RestMethod -Uri "http://$TRAEFIK_IP/health"
+Invoke-RestMethod -Uri "http://$TRAEFIK_IP/info"
+Invoke-RestMethod -Uri "http://$TRAEFIK_IP/api/produtos"
+
+# Swagger
+Write-Host "Swagger: http://$TRAEFIK_IP/swagger"
 ```
 
 ---
 
-## 📊 PARTE 5: Monitoramento e Auto Scaling (10 min)
+## 📊 PARTE 5: Monitoramento
 
-### 🔄 Como Funciona o Auto Scaling
-
-```mermaid
-graph LR
-    subgraph "Auto Scaling Flow"
-        A[👤 Usuários<br/>Geram Carga] --> B[📈 CPU Aumenta<br/>>50%]
-        B --> C[📊 Metrics Server<br/>Coleta Métricas]
-        C --> D[🎯 HPA<br/>Detecta Alta CPU]
-        D --> E{Pode<br/>Escalar?}
-        E -->|Sim| F[➕ Criar Novos Pods<br/>3 → 5 → 7]
-        E -->|Max 10| G[⚠️ Limite Atingido]
-        F --> H[⏱️ Aguardar<br/>Cooldown]
-        H --> I[📉 CPU Normaliza<br/><50%]
-        I --> J[➖ Remover Pods<br/>7 → 5 → 3]
-        J --> K[✅ Min 2 Pods<br/>Mantidos]
-    end
-    
-    style A fill:#2196F3,stroke:#fff,color:#fff
-    style B fill:#FF9800,stroke:#fff,color:#fff
-    style C fill:#9C27B0,stroke:#fff,color:#fff
-    style D fill:#4CAF50,stroke:#fff,color:#fff
-    style F fill:#4CAF50,stroke:#fff,color:#fff
-    style G fill:#F44336,stroke:#fff,color:#fff
-    style I fill:#2196F3,stroke:#fff,color:#fff
-    style J fill:#FF9800,stroke:#fff,color:#fff
-    style K fill:#4CAF50,stroke:#fff,color:#fff
-```
-
-### 5.1 Configurar Metrics Server
+### Comandos Úteis (Todos os SOs)
 
 ```bash
-# Instalar Metrics Server
-kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+# Ver pods
+kubectl get pods -n fiap-store
 
-# Aguardar Metrics Server ficar pronto
-kubectl wait --for=condition=ready pod -l k8s-app=metrics-server -n kube-system --timeout=120s
+# Ver logs
+kubectl logs -f -l app=fiapstore-api -n fiap-store
 
-# Verificar métricas
-kubectl top nodes
+# Ver métricas
 kubectl top pods -n fiap-store
-```
 
-### 5.2 Aplicar Horizontal Pod Autoscaler
-
-```bash
-# Criar HPA
-kubectl apply -f k8s/hpa.yaml
-
-# Verificar HPA
-kubectl get hpa -n fiap-store
-
-# Ver detalhes do HPA
-kubectl describe hpa fiapstore-api-hpa -n fiap-store
-```
-
-### 5.3 Testar Auto Scaling (Simulação de Carga)
-
-```bash
-# Instalar ferramenta de stress test (opcional)
-# Para Mac/Linux:
-# brew install hey
-
-# Gerar carga
-hey -z 60s -c 50 http://$LB_URL/api/produtos
-
-# Em outro terminal, observar o scaling
+# Ver HPA
 kubectl get hpa -n fiap-store --watch
 
-# Ver pods sendo criados
-kubectl get pods -n fiap-store --watch
-```
-
-### 5.4 Comandos de Monitoramento
-
-```bash
-# Ver eventos do cluster
+# Ver eventos
 kubectl get events -n fiap-store --sort-by='.lastTimestamp'
 
-# Ver logs de todos os pods
-kubectl logs -l app=fiapstore-api -n fiap-store --tail=50
-
-# Descrever um pod específico
-kubectl describe pod <NOME_DO_POD> -n fiap-store
-
-# Ver recursos consumidos
-kubectl top pods -n fiap-store
-
-# Ver status do deployment
-kubectl rollout status deployment/fiapstore-api -n fiap-store
+# Logs do Traefik
+kubectl logs -f -n traefik -l app.kubernetes.io/name=traefik
 ```
 
 ---
 
-## 🔄 PARTE 6: Operações Comuns (Bônus)
+## 🧹 PARTE 6: Limpeza
 
-### 6.1 Escalar Manualmente
-
-```bash
-# Escalar para 5 réplicas
-kubectl scale deployment fiapstore-api --replicas=5 -n fiap-store
-
-# Verificar
-kubectl get pods -n fiap-store
-```
-
-### 6.2 Atualizar Aplicação (Rolling Update)
+### Linux/macOS
 
 ```bash
-# Fazer alteração no código (exemplo: mudar mensagem no /info)
-# Rebuild e push da nova imagem com tag v2 (AMD64)
-docker buildx build --platform linux/amd64 -t fiapstore-api:v2 . --load
+# Deletar recursos K8s
+kubectl delete -f k8s/
 
-# Tag para ECR
-export AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --profile fiapaws)
-export ECR_URI="${AWS_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com/fiapstore-api"
-docker tag fiapstore-api:v2 ${ECR_URI}:v2
+# Deletar Traefik
+helm uninstall traefik -n traefik
+kubectl delete namespace traefik
 
-# Push
-docker push ${ECR_URI}:v2
-
-# Atualizar deployment
-kubectl set image deployment/fiapstore-api fiapstore-api=${ECR_URI}:v2 -n fiap-store
-
-# Acompanhar rollout
-kubectl rollout status deployment/fiapstore-api -n fiap-store
-
-# Ver histórico de rollouts
-kubectl rollout history deployment/fiapstore-api -n fiap-store
+# Deletar cluster (Console ou CLI)
+oci ce cluster delete --cluster-id $CLUSTER_OCID --force
 ```
 
-### 6.3 Rollback
+### Windows (PowerShell)
 
-```bash
-# Fazer rollback para versão anterior
-kubectl rollout undo deployment/fiapstore-api -n fiap-store
+```powershell
+# Deletar recursos K8s
+kubectl delete -f k8s/
 
-# Verificar
-kubectl rollout status deployment/fiapstore-api -n fiap-store
+# Deletar Traefik
+helm uninstall traefik -n traefik
+kubectl delete namespace traefik
+
+# Deletar cluster (Console ou CLI)
+oci ce cluster delete --cluster-id $env:CLUSTER_OCID --force
 ```
-
-### 6.4 Ver Configurações
-
-```bash
-# Ver YAML do deployment
-kubectl get deployment fiapstore-api -n fiap-store -o yaml
-
-# Ver YAML do service
-kubectl get service fiapstore-api-service -n fiap-store -o yaml
-
-# Editar deployment (abre editor)
-kubectl edit deployment fiapstore-api -n fiap-store
-```
-
----
-
-## 🧹 PARTE 7: Limpeza de Recursos (Importante!)
-
-### ⚠️ ATENÇÃO: Execute ao final da aula para evitar custos!
-
-```bash
-# Deletar recursos Kubernetes
-kubectl delete -f k8s/hpa.yaml
-kubectl delete -f k8s/service.yaml
-kubectl delete -f k8s/deployment.yaml
-kubectl delete -f k8s/configmap.yaml
-kubectl delete -f k8s/namespace.yaml
-
-# Deletar node group
-aws eks delete-nodegroup \
-    --cluster-name $CLUSTER_NAME \
-    --nodegroup-name fiap-nodegroup \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Aguardar node group ser deletado
-aws eks wait nodegroup-deleted \
-    --cluster-name $CLUSTER_NAME \
-    --nodegroup-name fiap-nodegroup \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Deletar cluster EKS
-aws eks delete-cluster \
-    --name $CLUSTER_NAME \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Aguardar cluster ser deletado
-aws eks wait cluster-deleted \
-    --name $CLUSTER_NAME \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Deletar imagens do ECR
-aws ecr batch-delete-image \
-    --repository-name $ECR_REPO_NAME \
-    --image-ids imageTag=latest \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Deletar repositório ECR
-aws ecr delete-repository \
-    --repository-name $ECR_REPO_NAME \
-    --force \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-echo "✅ Recursos deletados com sucesso!"
-```
-
----
-
-## 📚 Conceitos Aprendidos
-
-### ✅ Kubernetes
-
-- **Namespace**: Isolamento lógico de recursos
-- **ConfigMap**: Gerenciamento de configurações
-- **Deployment**: Gerenciamento de réplicas e atualizações
-- **Service**: Exposição de aplicações (LoadBalancer)
-- **HPA**: Auto scaling baseado em métricas
-- **Probes**: Health checks (liveness, readiness, startup)
-- **Resources**: Requests e limits de CPU/memória
-
-### ✅ AWS
-
-- **EKS**: Kubernetes gerenciado
-- **ECR**: Registry de containers
-- **IAM**: Gerenciamento de permissões
-- **VPC**: Rede virtual privada
-- **LoadBalancer**: Distribuição de tráfego
-
-### ✅ .NET
-
-- **Minimal APIs**: APIs modernas e performáticas
-- **Health Checks**: Monitoramento de saúde
-- **Containerização**: Docker multi-stage builds
-- **Logging**: Structured logging
-
----
-
-## 🔗 Links Úteis
-
-- **Documentação AWS EKS**: https://docs.aws.amazon.com/eks/
-- **Documentação Kubernetes**: https://kubernetes.io/docs/
-- **Documentação .NET**: https://learn.microsoft.com/dotnet/
-- **Docker Best Practices**: https://docs.docker.com/develop/dev-best-practices/
-- **FIAP**: https://fiap.com.br
-- **POS Tech**: https://postech.fiap.com.br/
 
 ---
 
 ## ❓ Troubleshooting
 
-### Problema: Pods não iniciam
+### ImagePullBackOff
 
 ```bash
-# Ver logs do pod
-kubectl logs <POD_NAME> -n fiap-store
-
-# Ver eventos
-kubectl describe pod <POD_NAME> -n fiap-store
-
-# Ver eventos do namespace
-kubectl get events -n fiap-store --sort-by='.lastTimestamp'
+kubectl describe pod -l app=fiapstore-api -n fiap-store
+kubectl get secret ocir-secret -n fiap-store -o yaml
 ```
 
-### Problema: LoadBalancer sem External IP
+### Ingress não funciona
 
 ```bash
-# Verificar service
-kubectl describe service fiapstore-api-service -n fiap-store
-
-# Verificar security groups
-aws ec2 describe-security-groups --profile $AWS_PROFILE
+kubectl describe ingress fiapstore-ingress -n fiap-store
+kubectl logs -n traefik -l app.kubernetes.io/name=traefik
 ```
 
-### Problema: Erro de autenticação ECR
+### Pods não iniciam
 
 ```bash
-# Fazer login novamente
-aws ecr get-login-password --region $AWS_REGION --profile $AWS_PROFILE | \
-    docker login --username AWS --password-stdin $ECR_URI
-```
-
-### Problema: Nodes não aparecem
-
-```bash
-# Verificar node group
-aws eks describe-nodegroup \
-    --cluster-name $CLUSTER_NAME \
-    --nodegroup-name fiap-nodegroup \
-    --region $AWS_REGION \
-    --profile $AWS_PROFILE
-
-# Verificar IAM role
-aws iam get-role --role-name LabRole --profile $AWS_PROFILE
+kubectl logs -l app=fiapstore-api -n fiap-store
+kubectl describe pod -l app=fiapstore-api -n fiap-store
 ```
 
 ---
 
-**Desenvolvido para FIAP POS Tech - Arquitetura de Sistemas .NET**  
-**Professor:** José Neto  
+## 🔗 Links Úteis
+
+- [Oracle OKE](https://docs.oracle.com/en-us/iaas/Content/ContEng/home.htm)
+- [Traefik Docs](https://doc.traefik.io/traefik/)
+- [Kubernetes Docs](https://kubernetes.io/docs/)
+
+---
+
+**FIAP POS Tech - DevOps e Arquitetura Cloud**  
+**Professor:** José Neto

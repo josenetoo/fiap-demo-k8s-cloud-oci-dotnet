@@ -1,0 +1,78 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: fiapstore-ingress
+  namespace: fiap-store
+  labels:
+    app: fiapstore-api
+  annotations:
+    # ============================================================
+    # traefik.ingress.kubernetes.io/router.entrypoints: web
+    # 
+    # Define por qual "porta de entrada" o tráfego será recebido.
+    # O Traefik tem entrypoints pré-configurados:
+    #   - web       = porta 80 (HTTP)
+    #   - websecure = porta 443 (HTTPS)
+    # 
+    # Se quiser HTTPS, use: websecure
+    # Se quiser ambos: web,websecure
+    # ============================================================
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  ingressClassName: traefik
+  rules:
+  # ============================================================
+  # OPÇÃO 1: Acesso por IP (sem domínio) - ATUAL
+  # Acesse diretamente pelo IP do LoadBalancer
+  # Exemplo: http://150.230.x.x/api/produtos
+  # ============================================================
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: fiapstore-api-service
+            port:
+              number: 80
+
+  # ============================================================
+  # OPÇÃO 2: Acesso por domínio (descomente para usar)
+  # Requer configuração de DNS apontando para o IP do LoadBalancer
+  # Exemplo: http://api.fiapstore.com.br/api/produtos
+  # ============================================================
+  # - host: api.fiapstore.com.br
+  #   http:
+  #     paths:
+  #     - path: /
+  #       pathType: Prefix
+  #       backend:
+  #         service:
+  #           name: fiapstore-api-service
+  #           port:
+  #             number: 80
+
+  # ============================================================
+  # OPÇÃO 3: Múltiplos domínios (descomente para usar)
+  # Útil para ambientes diferentes (dev, staging, prod)
+  # ============================================================
+  # - host: dev.fiapstore.com.br
+  #   http:
+  #     paths:
+  #     - path: /
+  #       pathType: Prefix
+  #       backend:
+  #         service:
+  #           name: fiapstore-api-service
+  #           port:
+  #             number: 80
+  # - host: staging.fiapstore.com.br
+  #   http:
+  #     paths:
+  #     - path: /
+  #       pathType: Prefix
+  #       backend:
+  #         service:
+  #           name: fiapstore-api-service
+  #           port:
+  #             number: 80

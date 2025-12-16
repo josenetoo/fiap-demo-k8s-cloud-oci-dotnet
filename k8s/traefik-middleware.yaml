@@ -1,0 +1,47 @@
+# Middlewares opcionais do Traefik
+# Descomente e aplique conforme necessário
+
+---
+# Rate Limiting
+# apiVersion: traefik.io/v1alpha1
+# kind: Middleware
+# metadata:
+#   name: ratelimit
+#   namespace: fiap-store
+# spec:
+#   rateLimit:
+#     average: 100
+#     burst: 50
+
+---
+# Headers de Segurança
+# apiVersion: traefik.io/v1alpha1
+# kind: Middleware
+# metadata:
+#   name: security-headers
+#   namespace: fiap-store
+# spec:
+#   headers:
+#     frameDeny: true
+#     contentTypeNosniff: true
+#     browserXssFilter: true
+
+---
+# CORS
+# apiVersion: traefik.io/v1alpha1
+# kind: Middleware
+# metadata:
+#   name: cors
+#   namespace: fiap-store
+# spec:
+#   headers:
+#     accessControlAllowMethods:
+#       - "GET"
+#       - "POST"
+#       - "PUT"
+#       - "DELETE"
+#       - "OPTIONS"
+#     accessControlAllowOriginList:
+#       - "*"
+#     accessControlMaxAge: 100
+#     addVaryHeader: true
